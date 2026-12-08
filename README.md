@@ -156,3 +156,8 @@ The 7-in-1 decoder ([main/bresser.c](main/bresser.c)) is a C port of
 [BresserWeatherSensorReceiver](https://github.com/matthias-bs/BresserWeatherSensorReceiver)
 by matthias-bs (MIT License), which builds on the
 [rtl_433](https://github.com/merbanan/rtl_433) Bresser decoders.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The Bresser decoder in `main/bresser.c` is a port
+of MIT-licensed code; see Credits above.
