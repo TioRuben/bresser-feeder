@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "esp_ota_ops.h"
+#include "esp_timer.h"
 #include "board.h"
 #include "config.h"
 #include "sx1262.h"
@@ -74,13 +75,13 @@ static void indoor_task(void *arg)
     }
 }
 
-static void on_short_press(void) { display_show(5000); }
+static void on_short_press(void) { display_show(20000); }
 
 static void on_long_press(void)
 {
     ESP_LOGI(TAG, "PRG held: starting configuration AP");
     wifi_start_ap(AP_REASON_BUTTON);
-    display_show(15000);
+    display_show(30000);
 }
 
 void app_main(void)
@@ -107,8 +108,14 @@ void app_main(void)
     wifi_init();
     portal_start();
     uploader_start();
-    esp_ota_mark_app_valid_cancel_rollback();
-    display_show(5000);  // brief status at boot
+    bool pending_verify = false;
+    esp_ota_img_states_t ota_state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &ota_state) == ESP_OK &&
+        ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
+        pending_verify = true;
+        ESP_LOGW(TAG, "new firmware: waiting for WiFi before confirming it");
+    }
+    display_show(20000);  // status at boot
 
     // Status LED
     for (;;) {
@@ -123,5 +130,19 @@ void app_main(void)
         else if (!uploader_healthy()) m = LED_UPLOAD_ERR;
         else m = LED_OK;
         led_set(m);
+
+        // A freshly updated image is confirmed once it reaches the network (or
+        // immediately when no WiFi is configured). If it cannot within 5 minutes,
+        // restart: the bootloader then rolls back to the previous image.
+        if (pending_verify) {
+            if (ws.connected || !ws.sta_configured) {
+                esp_ota_mark_app_valid_cancel_rollback();
+                pending_verify = false;
+                ESP_LOGI(TAG, "new firmware confirmed");
+            } else if (esp_timer_get_time() > 300LL * 1000000) {
+                ESP_LOGE(TAG, "new firmware could not connect, rolling back");
+                esp_restart();
+            }
+        }
     }
 }

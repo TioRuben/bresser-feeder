@@ -13,7 +13,7 @@ target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-format-truncation)
 # Generate env_defaults.h from the project's .env file (never committed).
 set(ENV_FILE "${PROJECT_DIR}/.env")
 set(ENV_KEYS WIFI_SSID WIFI_PASSWORD AWEKAS_URL AWEKAS_ID AWEKAS_KEY
-             WUNDERGROUND_ID WUNDERGROUND_KEY LAT LON)
+             WUNDERGROUND_ID WUNDERGROUND_KEY WEB_USER WEB_PASSWORD)
 foreach(k ${ENV_KEYS})
     set(ENV_VAL_${k} "")
 endforeach()

@@ -9,7 +9,8 @@ data itself, replacing the WiFi module of the Bresser WSX3001 console.
   automatically and its humidity is used).
 - Uploads to an AWEKAS-format receiver ([awekas-receiver](https://github.com/TioRuben/awekas-receiver))
   and to Weather Underground.
-- Web configuration portal, both on its own access point and on the home network.
+- Web configuration portal, both on its own access point and on the home network,
+  protected with HTTP Basic authentication, with firmware updates over WiFi.
 - Status screen on the OLED on demand, status LED heartbeat.
 
 Written in C on ESP-IDF 5.4, without Arduino.
@@ -41,12 +42,13 @@ Requires ESP-IDF 5.4.
    AWEKAS_KEY=
    WUNDERGROUND_ID=
    WUNDERGROUND_KEY=
-   LAT=
-   LON=
+   WEB_USER=
+   WEB_PASSWORD=
    ```
 
    `AWEKAS_KEY` is the value sent as `PASSWORD`, i.e. already
-   `sha256(user + salt)` as the receiver expects. If `AWEKAS_URL` does not
+   `sha256(user + salt)` as the receiver expects. `WEB_USER` / `WEB_PASSWORD`
+   protect the web portal; leave `WEB_USER` empty to disable the password. If `AWEKAS_URL` does not
    contain a `.php` path, `weatherstation/updateweatherstation.php` is appended.
 
 2. Build and flash:
@@ -62,7 +64,7 @@ Requires ESP-IDF 5.4.
 
 | Action | Result |
 |--------|--------|
-| Short press | Shows the status screen for 5 s |
+| Short press | Shows the status screen for 20 s |
 | Hold 1 s | Screen shows a countdown |
 | Hold 5 s | Starts the configuration access point |
 
@@ -78,12 +80,30 @@ Requires ESP-IDF 5.4.
   station is connected and no client is using it.
 - On the home network the same page is at `http://<device-ip>/` or
   `http://bresserfeeder.local/`.
-- Secrets (WiFi password, AWEKAS hash, WU key) are never shown; leave the field
+- The portal asks for the `WEB_USER` / `WEB_PASSWORD` credentials (HTTP Basic,
+  also on the access point). They can be changed in the portal. HTTP Basic over
+  plain HTTP is not encrypted, so treat the portal as LAN-only. If the password is
+  lost, erase the flash (`idf.py -p COM4 erase-flash flash`) to return to the
+  `.env` defaults.
+- Secrets (WiFi password, web password, AWEKAS hash, WU key) are never shown; leave the field
   empty to keep the stored value. Saving restarts the device. There is also a
   plain **Restart** button.
 
 JSON endpoints: `GET /api/status`, `GET /api/config`, `POST /api/config`
-(form-encoded), `POST /api/reboot`, `GET /api/scan`.
+(form-encoded), `POST /api/reboot`, `GET /api/scan`, `POST /api/ota`.
+
+### Firmware update over WiFi
+
+In the portal's *Firmware update* section, choose `build/bresserfeeder.bin` and
+install it. From the command line:
+
+```
+curl -u user:password --data-binary @build/bresserfeeder.bin http://bresserfeeder.local/api/ota
+```
+
+The image is written to the inactive OTA slot and validated before switching.
+The new firmware is only confirmed once it connects to WiFi; if it cannot within
+5 minutes it restarts and the bootloader rolls back to the previous image.
 
 ### Status LED
 
@@ -127,7 +147,7 @@ indoor temperature and sea-level pressure, and the state of both uploads.
 - WiFi country is set to ES, so channels 12 and 13 work; scanning covers all channels.
 - Reconnection with exponential backoff (up to 30 s); the device restarts after
   30 minutes without WiFi when nobody is using the access point.
-- Two OTA app partitions are reserved for future over-the-air updates.
+- Two 3 MB OTA app partitions with bootloader rollback.
 
 ## Credits
 

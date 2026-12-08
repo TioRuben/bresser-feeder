@@ -50,6 +50,14 @@ small{color:var(--mut)}
 </section>
 
 <section>
+  <h2>Web access</h2>
+  <div class="row">
+    <div><label for="web_user">User (empty = no password)</label><input type="text" id="web_user" name="web_user" maxlength="31" autocomplete="username"></div>
+    <div><label for="web_pass">Password</label><input type="password" id="web_pass" name="web_pass" maxlength="63" placeholder="unchanged" autocomplete="new-password"></div>
+  </div>
+</section>
+
+<section>
   <h2>AWEKAS receiver</h2>
   <label class="chk"><input type="checkbox" id="awekas_enabled" name="awekas_enabled"> Enabled</label>
   <label for="awekas_url">URL (HTTP)</label>
@@ -76,10 +84,6 @@ small{color:var(--mut)}
 <section>
   <h2>Station</h2>
   <div class="row">
-    <div><label for="lat">Latitude</label><input type="text" id="lat" name="lat" maxlength="23"></div>
-    <div><label for="lon">Longitude</label><input type="text" id="lon" name="lon" maxlength="23"></div>
-  </div>
-  <div class="row">
     <div><label for="altitude_m">Altitude (m), for sea-level pressure</label><input type="number" step="0.1" id="altitude_m" name="altitude_m"></div>
     <div><label for="sensor_id">Sensor ID (hex, empty = any)</label><input type="text" id="sensor_id" name="sensor_id" maxlength="4"></div>
   </div>
@@ -102,6 +106,18 @@ small{color:var(--mut)}
   <p><small>Secrets are never shown; leave a password field empty to keep its current value.</small></p>
 </section>
 </form>
+
+<section>
+  <h2>Firmware update</h2>
+  <p><small>Running <span id="fwver">?</span> from <span id="fwpart">?</span>. Select <code>build/bresserfeeder.bin</code>.
+  If the new firmware cannot reach WiFi within 5 minutes, the previous one is restored.</small></p>
+  <input type="file" id="fw" accept=".bin">
+  <div class="actions">
+    <button type="button" id="upd">Upload and install</button>
+    <progress id="fwprog" max="100" value="0" hidden></progress>
+    <span id="fwmsg"></span>
+  </div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -144,12 +160,13 @@ async function refresh(){
     h+=svc('AWEKAS',s.awekas)+svc('Wunderground',s.wu);
     h+=cell('Uptime',age(s.uptime).replace(' ago',''))+cell('Firmware',s.version);
     $('status').innerHTML=h;
+    $('fwver').textContent=s.version;$('fwpart').textContent=s.partition;
   }catch(e){$('status').textContent='Status unavailable';}
 }
 async function load(){
   const c=await (await fetch('/api/config')).json();
   for(const [k,v] of Object.entries(c)){const el=$(k);if(!el)continue;if(el.type=='checkbox')el.checked=v;else el.value=v;}
-  for(const k of ['wifi_pass','awekas_key','wu_key'])$(k).placeholder=c[k+'_set']?'unchanged (set)':'not set';
+  for(const k of ['wifi_pass','web_pass','awekas_key','wu_key'])$(k).placeholder=c[k+'_set']?'unchanged (set)':'not set';
 }
 $('f').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -163,6 +180,17 @@ $('reboot').onclick=async()=>{if(!confirm('Restart the device?'))return;await fe
 $('scan').onclick=async()=>{$('scan').textContent='Scanning…';
   try{const l=await (await fetch('/api/scan')).json();$('ssids').innerHTML=l.map(n=>`<option value="${esc(n.ssid)}">${n.rssi} dBm, ch ${n.ch}</option>`).join('');$('scan').textContent=l.length+' networks found';}
   catch(e){$('scan').textContent='Scan failed';}};
+$('upd').onclick=()=>{
+  const f=$('fw').files[0];if(!f){$('fwmsg').textContent='Choose a .bin file first';return;}
+  if(!confirm('Install '+f.name+' ('+Math.round(f.size/1024)+' KB)?'))return;
+  const x=new XMLHttpRequest();x.open('POST','/api/ota');
+  x.setRequestHeader('Content-Type','application/octet-stream');
+  $('fwprog').hidden=false;$('upd').disabled=true;
+  x.upload.onprogress=e=>{if(e.lengthComputable){$('fwprog').value=e.loaded*100/e.total;$('fwmsg').textContent=Math.round(e.loaded*100/e.total)+' %';}};
+  x.onload=()=>{$('fwmsg').textContent=x.responseText;$('upd').disabled=false;if(x.status==200)setTimeout(()=>location.reload(),15000);};
+  x.onerror=()=>{$('fwmsg').textContent='Upload failed';$('upd').disabled=false;};
+  x.send(f);
+};
 load();refresh();setInterval(refresh,5000);
 </script>
 </body>

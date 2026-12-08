@@ -7,6 +7,8 @@ typedef struct {
     char     wifi_ssid[33];
     char     wifi_pass[65];
     char     hostname[32];
+    char     web_user[32];      // HTTP Basic auth, empty = no auth
+    char     web_pass[64];
 
     bool     awekas_enabled;
     char     awekas_url[160];   // full URL incl. path
@@ -19,8 +21,6 @@ typedef struct {
     char     wu_key[64];
     uint16_t wu_interval;       // seconds
 
-    char     lat[24];
-    char     lon[24];
     float    altitude_m;
     char     tz[64];            // POSIX TZ string (for daily rain reset)
     uint16_t sensor_id;         // 0 = accept any 7-in-1 sensor

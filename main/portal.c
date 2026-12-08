@@ -11,6 +11,8 @@
 #include "esp_system.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "mbedtls/base64.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "config.h"
@@ -72,9 +74,52 @@ static esp_err_t send_json(httpd_req_t *req, jbuf_t *j)
 
 static double age_s(int64_t t_us) { return t_us ? (esp_timer_get_time() - t_us) / 1e6 : -1; }
 
+// ---------- HTTP Basic authentication ----------
+static char s_auth_expected[200];  // "Basic <base64(user:pass)>", empty = auth disabled
+
+static void auth_init(void)
+{
+    s_auth_expected[0] = 0;
+    if (!g_cfg.web_user[0]) {
+        ESP_LOGW(TAG, "no web user configured: portal is not password protected");
+        return;
+    }
+    char up[sizeof(g_cfg.web_user) + sizeof(g_cfg.web_pass) + 1];
+    snprintf(up, sizeof(up), "%s:%s", g_cfg.web_user, g_cfg.web_pass);
+    strcpy(s_auth_expected, "Basic ");
+    size_t olen = 0;
+    mbedtls_base64_encode((unsigned char *)s_auth_expected + 6, sizeof(s_auth_expected) - 7, &olen,
+                          (const unsigned char *)up, strlen(up));
+    s_auth_expected[6 + olen] = 0;
+}
+
+static bool auth_ok(httpd_req_t *req)
+{
+    if (!s_auth_expected[0]) return true;
+    char hdr[sizeof(s_auth_expected)];
+    size_t len = httpd_req_get_hdr_value_len(req, "Authorization");
+    if (len > 0 && len < sizeof(hdr) &&
+        httpd_req_get_hdr_value_str(req, "Authorization", hdr, sizeof(hdr)) == ESP_OK &&
+        len == strlen(s_auth_expected)) {
+        unsigned char diff = 0;  // constant-time compare
+        for (size_t i = 0; i < len; i++) diff |= hdr[i] ^ s_auth_expected[i];
+        if (!diff) return true;
+    }
+    httpd_resp_set_status(req, "401 Unauthorized");
+    httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"Bresser Feeder\", charset=\"UTF-8\"");
+    httpd_resp_sendstr(req, "Authentication required");
+    return false;
+}
+
+#define REQUIRE_AUTH(req) \
+    do {                  \
+        if (!auth_ok(req)) return ESP_OK; \
+    } while (0)
+
 // ---------- handlers ----------
 static esp_err_t h_index(httpd_req_t *req)
 {
+    REQUIRE_AUTH(req);
     httpd_resp_set_type(req, "text/html");
     return httpd_resp_send(req, index_html_start, index_html_end - index_html_start - 1);
 }
@@ -97,6 +142,7 @@ static void svc_json(jbuf_t *j, const char *name, upload_service_t svc)
 
 static esp_err_t h_status(httpd_req_t *req)
 {
+    REQUIRE_AUTH(req);
     static char buf[2048];
     jbuf_t j = { buf, 0, sizeof(buf) };
     wifi_status_t ws;
@@ -106,6 +152,7 @@ static esp_err_t h_status(httpd_req_t *req)
 
     jraw(&j, "{");
     jstr(&j, "version", esp_app_get_description()->version);
+    jstr(&j, "partition", esp_ota_get_running_partition()->label);
     jnum(&j, "uptime", esp_timer_get_time() / 1e6, 0);
     jnum(&j, "heap", esp_get_free_heap_size(), 0);
     time_t now = time(NULL);
@@ -179,6 +226,7 @@ static esp_err_t h_status(httpd_req_t *req)
 
 static esp_err_t h_get_config(httpd_req_t *req)
 {
+    REQUIRE_AUTH(req);
     static char buf[1536];
     jbuf_t j = { buf, 0, sizeof(buf) };
     const app_config_t *c = &g_cfg;
@@ -186,6 +234,8 @@ static esp_err_t h_get_config(httpd_req_t *req)
     jstr(&j, "wifi_ssid", c->wifi_ssid);
     jbool(&j, "wifi_pass_set", c->wifi_pass[0]);
     jstr(&j, "hostname", c->hostname);
+    jstr(&j, "web_user", c->web_user);
+    jbool(&j, "web_pass_set", c->web_pass[0]);
     jbool(&j, "awekas_enabled", c->awekas_enabled);
     jstr(&j, "awekas_url", c->awekas_url);
     jstr(&j, "awekas_id", c->awekas_id);
@@ -195,8 +245,6 @@ static esp_err_t h_get_config(httpd_req_t *req)
     jstr(&j, "wu_id", c->wu_id);
     jbool(&j, "wu_key_set", c->wu_key[0]);
     jnum(&j, "wu_interval", c->wu_interval, 0);
-    jstr(&j, "lat", c->lat);
-    jstr(&j, "lon", c->lon);
     jnum(&j, "altitude_m", c->altitude_m, 1);
     jstr(&j, "tz", c->tz);
     if (c->sensor_id) jraw(&j, "\"sensor_id\":\"%04X\",", c->sensor_id);
@@ -242,6 +290,7 @@ static void schedule_restart(void) { xTaskCreate(restart_task, "restart", 2048, 
 
 static esp_err_t h_post_config(httpd_req_t *req)
 {
+    REQUIRE_AUTH(req);
     static char body[2048];
     int total = req->content_len;
     if (total <= 0 || total >= (int)sizeof(body)) {
@@ -265,6 +314,8 @@ static esp_err_t h_post_config(httpd_req_t *req)
     if (form_get(body, "wifi_pass", v, sizeof(v)) && v[0]) strlcpy(c.wifi_pass, v, sizeof(c.wifi_pass));
     if (form_get(body, "wifi_pass_clear", v, sizeof(v))) c.wifi_pass[0] = 0;
     if (form_get(body, "hostname", v, sizeof(v)) && v[0]) strlcpy(c.hostname, v, sizeof(c.hostname));
+    form_get(body, "web_user", c.web_user, sizeof(c.web_user));
+    if (form_get(body, "web_pass", v, sizeof(v)) && v[0]) strlcpy(c.web_pass, v, sizeof(c.web_pass));
     c.awekas_enabled = form_get(body, "awekas_enabled", v, sizeof(v));
     form_get(body, "awekas_url", c.awekas_url, sizeof(c.awekas_url));
     form_get(body, "awekas_id", c.awekas_id, sizeof(c.awekas_id));
@@ -274,8 +325,6 @@ static esp_err_t h_post_config(httpd_req_t *req)
     form_get(body, "wu_id", c.wu_id, sizeof(c.wu_id));
     if (form_get(body, "wu_key", v, sizeof(v)) && v[0]) strlcpy(c.wu_key, v, sizeof(c.wu_key));
     if (form_get(body, "wu_interval", v, sizeof(v))) c.wu_interval = atoi(v) < 5 ? 5 : atoi(v);
-    form_get(body, "lat", c.lat, sizeof(c.lat));
-    form_get(body, "lon", c.lon, sizeof(c.lon));
     if (form_get(body, "altitude_m", v, sizeof(v))) c.altitude_m = strtof(v, NULL);
     if (form_get(body, "tz", v, sizeof(v)) && v[0]) strlcpy(c.tz, v, sizeof(c.tz));
     if (form_get(body, "sensor_id", v, sizeof(v))) c.sensor_id = (uint16_t)strtoul(v, NULL, 16);
@@ -298,6 +347,7 @@ static esp_err_t h_post_config(httpd_req_t *req)
 
 static esp_err_t h_reboot(httpd_req_t *req)
 {
+    REQUIRE_AUTH(req);
     httpd_resp_sendstr(req, "Restarting...");
     schedule_restart();
     return ESP_OK;
@@ -305,6 +355,7 @@ static esp_err_t h_reboot(httpd_req_t *req)
 
 static esp_err_t h_scan(httpd_req_t *req)
 {
+    REQUIRE_AUTH(req);
     wifi_scan_config_t sc = { .show_hidden = false };
     esp_err_t err = esp_wifi_scan_start(&sc, true);
     static char buf[2048];
@@ -329,11 +380,69 @@ static esp_err_t h_scan(httpd_req_t *req)
     return send_json(req, &j);
 }
 
+// Firmware update: the request body is the raw application image (build/bresserfeeder.bin).
+static esp_err_t h_ota(httpd_req_t *req)
+{
+    REQUIRE_AUTH(req);
+    const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
+    int total = req->content_len;
+    if (!part || total <= 0 || total > (int)part->size) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "missing or oversized image");
+        return ESP_FAIL;
+    }
+    esp_ota_handle_t ota;
+    esp_err_t err = esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &ota);
+    if (err != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, esp_err_to_name(err));
+        return ESP_FAIL;
+    }
+    ESP_LOGI(TAG, "OTA: receiving %d bytes into %s", total, part->label);
+    static char buf[4096];
+    int done = 0, last_pct = -10;
+    while (done < total) {
+        int r = httpd_req_recv(req, buf, total - done < (int)sizeof(buf) ? total - done : (int)sizeof(buf));
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (r <= 0) {
+            ESP_LOGE(TAG, "OTA: connection lost at %d bytes", done);
+            esp_ota_abort(ota);
+            return ESP_FAIL;
+        }
+        if (done == 0 && (unsigned char)buf[0] != 0xE9) {  // ESP image magic byte
+            esp_ota_abort(ota);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "not an ESP32 application image");
+            return ESP_FAIL;
+        }
+        err = esp_ota_write(ota, buf, r);
+        if (err != ESP_OK) {
+            esp_ota_abort(ota);
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, esp_err_to_name(err));
+            return ESP_FAIL;
+        }
+        done += r;
+        int pct = (int)(done * 100LL / total);
+        if (pct >= last_pct + 10) {
+            ESP_LOGI(TAG, "OTA: %d%%", pct);
+            last_pct = pct;
+        }
+    }
+    err = esp_ota_end(ota);  // validates the image (checksum, chip, ...)
+    if (err == ESP_OK) err = esp_ota_set_boot_partition(part);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "OTA: image rejected: %s", esp_err_to_name(err));
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err == ESP_ERR_OTA_VALIDATE_FAILED ? "image validation failed" : esp_err_to_name(err));
+        return ESP_FAIL;
+    }
+    ESP_LOGI(TAG, "OTA: done, restarting into %s", part->label);
+    httpd_resp_sendstr(req, "Update installed. Restarting...");
+    schedule_restart();
+    return ESP_OK;
+}
+
 // Captive portal: send any unknown URL to the main page.
 static esp_err_t h_404(httpd_req_t *req, httpd_err_code_t err)
 {
     httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
+    httpd_resp_set_hdr(req, "Location", "/");  // relative: works on the AP and on the LAN
     httpd_resp_send(req, NULL, 0);
     return ESP_OK;
 }
@@ -344,6 +453,8 @@ void portal_start(void)
     cfg.stack_size = 8192;
     cfg.max_uri_handlers = 12;
     cfg.lru_purge_enable = true;
+    cfg.recv_wait_timeout = 15;
+    auth_init();
     httpd_handle_t srv;
     if (httpd_start(&srv, &cfg) != ESP_OK) {
         ESP_LOGE(TAG, "http server failed to start");
@@ -356,6 +467,7 @@ void portal_start(void)
         { .uri = "/api/config", .method = HTTP_POST, .handler = h_post_config },
         { .uri = "/api/reboot", .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/scan", .method = HTTP_GET, .handler = h_scan },
+        { .uri = "/api/ota", .method = HTTP_POST, .handler = h_ota },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(srv, &uris[i]);
     httpd_register_err_handler(srv, HTTPD_404_NOT_FOUND, h_404);
