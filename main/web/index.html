@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bresser Feeder</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2430;--mut:#6b7280;--acc:#2563eb;--ok:#15803d;--bad:#b91c1c;--bd:#e5e7eb}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#18202a;--fg:#e6e9ee;--mut:#94a0b0;--acc:#60a5fa;--ok:#4ade80;--bad:#f87171;--bd:#2a3442}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 16px}
+h2{font-size:15px;margin:0 0 10px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+section{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 16px}
+.k{color:var(--mut);font-size:12px}.v{font-variant-numeric:tabular-nums;font-size:16px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+label{display:block;margin:8px 0 2px;font-size:13px;color:var(--mut)}
+input[type=text],input[type=password],input[type=number],select{width:100%;padding:8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.chk{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--fg)}
+button{padding:9px 16px;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+small{color:var(--mut)}
+#msg{margin-left:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Bresser Feeder</h1>
+
+<section>
+  <h2>Status</h2>
+  <div class="grid" id="status">Loading…</div>
+</section>
+
+<form id="f">
+<section>
+  <h2>WiFi</h2>
+  <label for="wifi_ssid">Network (SSID)</label>
+  <input type="text" id="wifi_ssid" name="wifi_ssid" list="ssids" maxlength="32">
+  <datalist id="ssids"></datalist>
+  <div class="actions"><button type="button" class="sec" id="scan">Scan networks</button></div>
+  <label for="wifi_pass">Password</label>
+  <input type="password" id="wifi_pass" name="wifi_pass" maxlength="64" placeholder="unchanged">
+  <label for="hostname">Hostname</label>
+  <input type="text" id="hostname" name="hostname" maxlength="31">
+</section>
+
+<section>
+  <h2>AWEKAS receiver</h2>
+  <label class="chk"><input type="checkbox" id="awekas_enabled" name="awekas_enabled"> Enabled</label>
+  <label for="awekas_url">URL (HTTP)</label>
+  <input type="text" id="awekas_url" name="awekas_url" maxlength="159">
+  <div class="row">
+    <div><label for="awekas_id">Station ID</label><input type="text" id="awekas_id" name="awekas_id" maxlength="31"></div>
+    <div><label for="awekas_key">Password hash</label><input type="password" id="awekas_key" name="awekas_key" maxlength="79" placeholder="unchanged"></div>
+  </div>
+  <label for="awekas_interval">Interval, seconds (0 = every sensor packet, ~12 s)</label>
+  <input type="number" id="awekas_interval" name="awekas_interval" min="0" max="3600">
+</section>
+
+<section>
+  <h2>Weather Underground</h2>
+  <label class="chk"><input type="checkbox" id="wu_enabled" name="wu_enabled"> Enabled</label>
+  <div class="row">
+    <div><label for="wu_id">Station ID</label><input type="text" id="wu_id" name="wu_id" maxlength="31"></div>
+    <div><label for="wu_key">Station key</label><input type="password" id="wu_key" name="wu_key" maxlength="63" placeholder="unchanged"></div>
+  </div>
+  <label for="wu_interval">Interval, seconds (min 5)</label>
+  <input type="number" id="wu_interval" name="wu_interval" min="5" max="3600">
+</section>
+
+<section>
+  <h2>Station</h2>
+  <div class="row">
+    <div><label for="lat">Latitude</label><input type="text" id="lat" name="lat" maxlength="23"></div>
+    <div><label for="lon">Longitude</label><input type="text" id="lon" name="lon" maxlength="23"></div>
+  </div>
+  <div class="row">
+    <div><label for="altitude_m">Altitude (m), for sea-level pressure</label><input type="number" step="0.1" id="altitude_m" name="altitude_m"></div>
+    <div><label for="sensor_id">Sensor ID (hex, empty = any)</label><input type="text" id="sensor_id" name="sensor_id" maxlength="4"></div>
+  </div>
+  <label for="tz">Time zone (POSIX, used for the daily rain reset)</label>
+  <input type="text" id="tz" name="tz" maxlength="63">
+  <div class="row">
+    <div><label for="lux_per_wm2">Lux per W/m²</label><input type="number" step="0.1" id="lux_per_wm2" name="lux_per_wm2"></div>
+    <div><label for="indoor_temp_offset">Indoor temperature offset (°C)</label><input type="number" step="0.1" id="indoor_temp_offset" name="indoor_temp_offset"></div>
+  </div>
+  <label for="indoor_humidity">Indoor humidity sent when there is no humidity sensor (%)</label>
+  <input type="number" id="indoor_humidity" name="indoor_humidity" min="0" max="100">
+</section>
+
+<section>
+  <div class="actions">
+    <button type="submit">Save and restart</button>
+    <button type="button" class="sec" id="reboot">Restart</button>
+    <span id="msg"></span>
+  </div>
+  <p><small>Secrets are never shown; leave a password field empty to keep its current value.</small></p>
+</section>
+</form>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function age(s){if(s<0)return'never';if(s<90)return Math.round(s)+' s ago';if(s<5400)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
+function cell(k,v,cls){return `<div><div class="k">${esc(k)}</div><div class="v ${cls||''}">${esc(v)}</div></div>`}
+function svc(name,u){
+  if(!u.enabled)return cell(name,'disabled');
+  if(u.last_attempt_age<0)return cell(name,'waiting');
+  const good=u.code==200&&u.last_ok_age>=0&&u.last_ok_age<=u.last_attempt_age+1;
+  return cell(name,(good?'OK ':'Error '+u.code+' ')+age(u.last_attempt_age)+(good?'':' '+u.msg),good?'ok':'bad');
+}
+async function refresh(){
+  try{
+    const s=await (await fetch('/api/status')).json();
+    const w=s.wifi,r=s.sensor,i=s.indoor;let h='';
+    h+=cell('WiFi',w.connected?`${w.ssid} (${w.rssi} dBm, ch ${w.channel})`:(w.configured?'connecting to '+w.ssid:'not configured'),w.connected?'ok':'bad');
+    h+=cell('IP',w.ip||'-');
+    if(w.ap_active)h+=cell('Access point',`${w.ap_ssid} (${w.ap_clients} clients)`);
+    h+=cell('Time',s.time||'not synced');
+    if(r.valid){
+      h+=cell('Sensor',`${r.id} · ${r.rssi} dBm · ${age(r.age)}`,r.age<120?'ok':'bad');
+      h+=cell('Battery',r.battery_ok?'OK':'LOW',r.battery_ok?'ok':'bad');
+      h+=cell('Temperature',r.temp_c.toFixed(1)+' °C');
+      h+=cell('Humidity',r.humidity+' %');
+      h+=cell('Dew point',r.dewpoint_c.toFixed(1)+' °C');
+      h+=cell('Wind avg / gust',`${r.wind_avg_ms.toFixed(1)} / ${r.wind_gust_ms.toFixed(1)} m/s`);
+      h+=cell('Wind direction',r.wind_dir+'°');
+      h+=cell('Rain 1 h / today',`${r.rain_hour_mm.toFixed(1)} / ${r.rain_day_mm.toFixed(1)} mm`);
+      h+=cell('Rain counter',r.rain_total_mm.toFixed(1)+' mm');
+      h+=cell('Light',r.light_lux+' lx');
+      h+=cell('UV index',r.uv.toFixed(1));
+    }else h+=cell('Sensor','waiting for first packet','bad');
+    h+=cell('Packets ok / bad / other',`${r.packets_ok} / ${r.packets_bad} / ${r.packets_foreign}`+(r.last_foreign_id?' (last '+r.last_foreign_id+')':''));
+    h+=cell('RF noise',r.noise_dbm+' dBm');
+    if(i.ok){
+      h+=cell('Indoor ('+i.chip+')',i.temp_c.toFixed(1)+' °C'+(i.humidity!==undefined?' · '+i.humidity+' %':''));
+      h+=cell('Pressure station / sea level',`${i.pressure_hpa.toFixed(1)} / ${i.slp_hpa.toFixed(1)} hPa`);
+    }else h+=cell('Pressure sensor','not found','bad');
+    h+=svc('AWEKAS',s.awekas)+svc('Wunderground',s.wu);
+    h+=cell('Uptime',age(s.uptime).replace(' ago',''))+cell('Firmware',s.version);
+    $('status').innerHTML=h;
+  }catch(e){$('status').textContent='Status unavailable';}
+}
+async function load(){
+  const c=await (await fetch('/api/config')).json();
+  for(const [k,v] of Object.entries(c)){const el=$(k);if(!el)continue;if(el.type=='checkbox')el.checked=v;else el.value=v;}
+  for(const k of ['wifi_pass','awekas_key','wu_key'])$(k).placeholder=c[k+'_set']?'unchanged (set)':'not set';
+}
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const body=new URLSearchParams(new FormData($('f'))).toString();
+  $('msg').textContent='Saving…';
+  try{const r=await fetch('/api/config',{method:'POST',body,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+    $('msg').textContent=await r.text();setTimeout(()=>location.reload(),8000);}
+  catch(e){$('msg').textContent='Save failed';}
+});
+$('reboot').onclick=async()=>{if(!confirm('Restart the device?'))return;await fetch('/api/reboot',{method:'POST'});$('msg').textContent='Restarting…';setTimeout(()=>location.reload(),8000);};
+$('scan').onclick=async()=>{$('scan').textContent='Scanning…';
+  try{const l=await (await fetch('/api/scan')).json();$('ssids').innerHTML=l.map(n=>`<option value="${esc(n.ssid)}">${n.rssi} dBm, ch ${n.ch}</option>`).join('');$('scan').textContent=l.length+' networks found';}
+  catch(e){$('scan').textContent='Scan failed';}};
+load();refresh();setInterval(refresh,5000);
+</script>
+</body>
+</html>
