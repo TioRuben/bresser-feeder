@@ -39,6 +39,7 @@ void  weather_on_reading(const bresser_reading_t *r, float rssi_dbm);
 void  weather_on_bad_packet(bool foreign, uint16_t id);
 void  weather_on_noise(float dbm);
 void  weather_on_indoor(const char *chip, float temp_c, float press_hpa, bool has_hum, float hum);
+void  weather_on_indoor_lost(void);
 void  weather_get(weather_state_t *out);
 // Seconds since the last good packet, or -1 if none yet.
 int   weather_age_s(void);

@@ -189,6 +189,9 @@ static void upload_task(void *arg)
         if (!w.valid) continue;
         int age = weather_age_s();
         if (age < 0 || age > WEATHER_STALE_S) continue;
+        // Right after boot give the pressure sensor a moment so the first
+        // uploads are complete (without a sensor, go ahead after 30 s).
+        if (!w.indoor_ok && esp_timer_get_time() < 30LL * 1000000) continue;
 
         if (s_st[SVC_AWEKAS].enabled && due(SVC_AWEKAS, &w, g_cfg.awekas_interval)) {
             s_sent_seq[SVC_AWEKAS] = w.seq;

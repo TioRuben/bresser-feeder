@@ -65,13 +65,27 @@ static void radio_task(void *arg)
 static void indoor_task(void *arg)
 {
     bool ok = bmp280_init(PIN_ENV_SDA, PIN_ENV_SCL) == ESP_OK;
+    int fails = 0;
     for (;;) {
-        if (ok) {
-            bmp280_data_t d;
-            if (bmp280_read(&d) == ESP_OK)
-                weather_on_indoor(bmp280_chip_name(), d.temp_c, d.press_hpa, bmp280_has_humidity(), d.humidity);
+        if (!ok) {
+            // Sensor missing at boot: try again every minute (e.g. loose wire).
+            vTaskDelay(pdMS_TO_TICKS(60000));
+            ok = bmp280_init(PIN_ENV_SDA, PIN_ENV_SCL) == ESP_OK;
+            continue;
         }
-        vTaskDelay(pdMS_TO_TICKS(10000));
+        bmp280_data_t d;
+        if (bmp280_read(&d) == ESP_OK) {
+            fails = 0;
+            weather_on_indoor(bmp280_chip_name(), d.temp_c, d.press_hpa, bmp280_has_humidity(), d.humidity);
+            vTaskDelay(pdMS_TO_TICKS(10000));
+        } else {
+            // The first conversion after reset takes a moment; retry quickly.
+            if (++fails == 3) {
+                ESP_LOGW(TAG, "pressure sensor not responding, dropping indoor values");
+                weather_on_indoor_lost();
+            }
+            vTaskDelay(pdMS_TO_TICKS(fails < 3 ? 1000 : 10000));
+        }
     }
 }
 

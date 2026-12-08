@@ -192,6 +192,13 @@ void weather_on_indoor(const char *chip, float t, float p, bool has_hum, float h
     xSemaphoreGive(s_mtx);
 }
 
+void weather_on_indoor_lost(void)
+{
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    s.indoor_ok = false;
+    xSemaphoreGive(s_mtx);
+}
+
 void weather_get(weather_state_t *out)
 {
     xSemaphoreTake(s_mtx, portMAX_DELAY);

@@ -49,7 +49,11 @@ esp_err_t bmp280_init(int sda, int scl)
         .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true,
     };
-    ESP_ERROR_CHECK(i2c_new_master_bus(&bc, &s_bus));
+    if (!s_bus) ESP_ERROR_CHECK(i2c_new_master_bus(&bc, &s_bus));  // init may be retried
+    if (s_dev) {
+        i2c_master_bus_rm_device(s_dev);
+        s_dev = NULL;
+    }
 
     uint8_t addr = 0;
     if (i2c_master_probe(s_bus, 0x76, 50) == ESP_OK) addr = 0x76;
