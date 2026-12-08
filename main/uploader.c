@@ -50,7 +50,8 @@ static void addf(char *buf, size_t len, const char *key, const char *fmt, double
     add(buf, len, key, tmp);
 }
 
-static void add_measurements(char *u, size_t n, const weather_state_t *w, bool awekas)
+// Only values that are actually measured are sent; missing ones are left out.
+static void add_measurements(char *u, size_t n, const weather_state_t *w)
 {
     const bresser_reading_t *r = &w->r;
     if (w->indoor_ok) addf(u, n, "baromin", "%.3f", hpa2inhg(w->slp_hpa));
@@ -70,10 +71,7 @@ static void add_measurements(char *u, size_t n, const weather_state_t *w, bool a
     }
     if (w->indoor_ok) {
         addf(u, n, "indoortempf", "%.1f", c2f(w->indoor_temp_c));
-        if (w->indoor_has_humidity)
-            addf(u, n, "indoorhumidity", "%.0f", w->indoor_hum);
-        else if (awekas)  // the receiver rejects requests with missing fields
-            addf(u, n, "indoorhumidity", "%.0f", g_cfg.indoor_humidity);
+        if (w->indoor_has_humidity) addf(u, n, "indoorhumidity", "%.0f", w->indoor_hum);
     }
 }
 
@@ -90,7 +88,7 @@ static void build_awekas(char *u, size_t n, const weather_state_t *w)
     add(u, n, "realtime", "1");
     add(u, n, "rtfreq", "5");
     add(u, n, "dateutc", "now");
-    add_measurements(u, n, w, true);
+    add_measurements(u, n, w);
 }
 
 static void build_wu(char *u, size_t n, const weather_state_t *w)
@@ -100,7 +98,7 @@ static void build_wu(char *u, size_t n, const weather_state_t *w)
     add(u, n, "PASSWORD", g_cfg.wu_key);
     add(u, n, "action", "updateraw");
     add(u, n, "dateutc", "now");
-    add_measurements(u, n, w, false);
+    add_measurements(u, n, w);
     add(u, n, "softwaretype", SOFTWARE);
 }
 

@@ -34,7 +34,6 @@ static void set_defaults(app_config_t *c)
     c->sensor_id = 0;
     c->lux_per_wm2 = 126.7f;
     c->indoor_temp_offset = 0;
-    c->indoor_humidity = 50;
 }
 
 static void get_str(nvs_handle_t h, const char *key, char *dst, size_t len)
@@ -90,9 +89,6 @@ void config_load(void)
     get_u16(h, "sid", &c->sensor_id);
     get_float(h, "luxf", &c->lux_per_wm2);
     get_float(h, "itoff", &c->indoor_temp_offset);
-    uint16_t ih = c->indoor_humidity;
-    get_u16(h, "ihum", &ih);
-    c->indoor_humidity = ih > 100 ? 100 : ih;
     nvs_close(h);
     ESP_LOGI(TAG, "config loaded (ssid '%s')", c->wifi_ssid);
 }
@@ -127,9 +123,9 @@ bool config_save(const app_config_t *c)
     nvs_set_u16(h, "sid", c->sensor_id);
     put_float(h, "luxf", c->lux_per_wm2);
     put_float(h, "itoff", c->indoor_temp_offset);
-    nvs_set_u16(h, "ihum", c->indoor_humidity);
     nvs_erase_key(h, "lat");  // no longer used
     nvs_erase_key(h, "lon");
+    nvs_erase_key(h, "ihum");
     esp_err_t err = nvs_commit(h);
     nvs_close(h);
     if (err == ESP_OK) g_cfg = *c;

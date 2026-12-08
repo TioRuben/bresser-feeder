@@ -26,7 +26,6 @@ typedef struct {
     uint16_t sensor_id;         // 0 = accept any 7-in-1 sensor
     float    lux_per_wm2;       // lux -> W/m2 conversion factor
     float    indoor_temp_offset;// added to the BMP280 temperature
-    uint8_t  indoor_humidity;   // sent when no humidity sensor is fitted
 } app_config_t;
 
 extern app_config_t g_cfg;

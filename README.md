@@ -126,13 +126,14 @@ indoor temperature and sea-level pressure, and the state of both uploads.
 
 - **Receiver (AWEKAS format)**: plain HTTP `GET` on every new sensor packet
   (about every 12 s; configurable), with `action=updateraww&realtime=1&rtfreq=5&dateutc=now`
-  and all values in imperial units, exactly as the console sent them. The
-  receiver rejects requests with missing fields, so when no humidity sensor is
-  fitted a fixed indoor humidity (default 50 %) is sent.
+  and all values in imperial units, exactly as the console sent them. Values
+  that are not measured are left out: `indoorhumidity` is only sent with a
+  BME280, and `baromin` / `indoortempf` are skipped if the pressure sensor
+  fails (the receiver skips missing fields since awekas-receiver 3bf884e).
 - **Weather Underground**: HTTPS `GET` to
   `weatherstation.wunderground.com/weatherstation/updateweatherstation.php`
-  with `action=updateraw&dateutc=now`, every 60 s by default. Indoor humidity is
-  only sent when it is really measured.
+  with `action=updateraw&dateutc=now`, every 60 s by default, with the same
+  rule for values that are not measured.
 - `rainin` is the rain of the past 60 minutes and `dailyrainin` the rain since
   local midnight (time zone configurable, default Europe/Madrid). The sensor
   only sends a cumulative counter; the daily total is kept in NVS so it survives

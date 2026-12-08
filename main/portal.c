@@ -251,7 +251,6 @@ static esp_err_t h_get_config(httpd_req_t *req)
     else jstr(&j, "sensor_id", "");
     jnum(&j, "lux_per_wm2", c->lux_per_wm2, 1);
     jnum(&j, "indoor_temp_offset", c->indoor_temp_offset, 1);
-    jnum(&j, "indoor_humidity", c->indoor_humidity, 0);
     jend(&j, '}');
     return send_json(req, &j);
 }
@@ -330,10 +329,6 @@ static esp_err_t h_post_config(httpd_req_t *req)
     if (form_get(body, "sensor_id", v, sizeof(v))) c.sensor_id = (uint16_t)strtoul(v, NULL, 16);
     if (form_get(body, "lux_per_wm2", v, sizeof(v))) c.lux_per_wm2 = strtof(v, NULL);
     if (form_get(body, "indoor_temp_offset", v, sizeof(v))) c.indoor_temp_offset = strtof(v, NULL);
-    if (form_get(body, "indoor_humidity", v, sizeof(v))) {
-        int h = atoi(v);
-        c.indoor_humidity = h < 0 ? 0 : h > 100 ? 100 : h;
-    }
 
     if (!config_save(&c)) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save");
