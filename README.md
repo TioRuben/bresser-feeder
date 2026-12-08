@@ -117,7 +117,7 @@ indoor temperature and sea-level pressure, and the state of both uploads.
   local midnight (time zone configurable, default Europe/Madrid). The sensor
   only sends a cumulative counter; the daily total is kept in NVS so it survives
   restarts, and counter resets (battery change) are handled.
-- `baromin` is the station pressure reduced to sea level using the configured
+- `baromin` is the station pressure reduced to sea level using the configured (default 3 m)
   altitude and the outdoor temperature.
 - `solarradiation` is derived from the lux reading (default 126.7 lx per W/m²).
 - Uploads stop if no sensor packet arrived for 5 minutes.

@@ -29,7 +29,7 @@ static void set_defaults(app_config_t *c)
     c->wu_interval = 60;
     CPY(c->lat, ENV_LAT);
     CPY(c->lon, ENV_LON);
-    c->altitude_m = 70;
+    c->altitude_m = 3;
     CPY(c->tz, "CET-1CEST,M3.5.0,M10.5.0/3");  // Europe/Madrid
     c->sensor_id = 0;
     c->lux_per_wm2 = 126.7f;
